@@ -1,0 +1,197 @@
+###############################################################################
+# MILA-MB 0.35 (development port) | Mila & Kolki
+# Autonomous DCSS Minotaur Hunter project.
+# Project settings: lines beginning with ':' set variables used by mb.lua.
+# Project credits and publication notes: NOTICE.md.
+###############################################################################
+
+#################
+### Interface ###
+#################
+
+# Default username.
+name = Mila
+
+# Set to true to have mb play with a delay between each action.
+: DELAYED = true
+
+# Delay per action in milliseconds.
+: DELAY_TIME = 250
+
+# Whether to start playing immediately when a new game is started.
+# Unfortunately this doesn't work if the game starts with a -more-.
+: AUTO_START = false
+
+################
+### Gameplay ###
+################
+
+# Set to true to cycle through the combos in COMBO_CYCLE_LIST.
+: COMBO_CYCLE = false
+
+# Only Minotaur Hunter (MiHu) is currently supported.
+: COMBO_CYCLE_LIST = "MiHu"
+combo = MiHu
+
+# Deliberately fixed god for the only supported build: Minotaur Hunter.
+: GOD_LIST = { "Okawaru" }
+
+# Use faded altar, abandoning if we don't get one of the gods in GOD_LIST.
+: FADED_ALTAR = false
+
+# Should Chaos Knight abandon Xom on turn 0.
+: CK_ABANDON_XOM = true
+
+# Use a shield at all cost. Only applies to characters using a melee weapon.
+: SHIELD_CRAZY = true
+
+# Do second lair rune branch before depths.
+: EARLY_SECOND_RUNE = true
+
+# Wait to do Orc until after D:15.
+: LATE_ORC = true
+
+# Lair rune preferences, current options are:
+# * random - no preference, chooses randomly
+# * nowater - does Snake/Spider first
+# * smart - currently prefers Spider > Snake/Swamp > Shoals
+# * dsmart - Swamp/Spider > Snake > Shoals (DsBe data)
+: RUNE_PREFERENCE = "random"
+
+# A table of possible goals.
+: GOALS = {
+:     ["3 Runes"]  = "Normal",
+:     ["15 Runes"] = "Normal, Zot:1-4, Slime:5, God:TSO, Crypt, Tomb, Pan"
+:                    .. ", Hells, Abyss, Win",
+:     ["Zig"] = "Normal, Zot:1-4, God:TSO, Crypt, Zig, Win",
+:     ["All"] = "Normal, Zot:1-4, Slime:5, God:TSO, Crypt, Tomb, Pan, Hells"
+:                    .. ", Abyss, Win",
+: }
+
+# The default goal that mb will attempt.
+: DEFAULT_GOAL = "3 Runes"
+
+# Timed portals we're allowed to attempt.
+: ALLOWED_PORTALS = {"Bazaar", "Sewer", "Ossuary", "Gauntlet", "WizLab",
+:                    "Desolation"}
+
+# Panic (stop) at full inventory.
+: FULL_INVENTORY_PANIC = false
+
+# Quit after this number of turns while stuck.
+: QUIT_TURNS = nil
+
+#############################
+### Miscellaneous options ###
+#############################
+
+autofight_stop = 0
+restart_after_game = false
+# Do not bypass the main menu after a death. Let the spectator inspect results.
+name_bypasses_menu = true
+newgame_after_quit = false
+equip_bar = true
+ability_menu = false
+force_ability_targeter =
+force_spell_targeter =
+view_delay = 20
+use_animations = beam, pickup, player, branch_entry
+darken_beyond_range = false
+clear_messages = true
+travel_delay = -1
+explore_delay = 20
+rest_delay = -1
+travel_key_stop = false
+default_manual_training = true
+auto_exclude =
+hp_warning = 0
+show_more = false
+show_newturn_mark = false
+force_more_message =
+show_travel_trail = false
+skill_focus = false
+# Let's go.
+autoinscribe += slay:MILA-MB
+flush.failure = false
+char_set = ascii
+cset = cloud:xa4
+cset = item_orb:0
+use_fake_player_cursor = true
+equip_unequip = false
+
+dump_order = header,hiscore,stats,misc,mutations,skills,spells,inventory
+dump_order += overview,messages,screenshot,monlist,kills,notes,vaults
+dump_order += skill_gains,action_counts,xp_by_level
+ood_interesting = 6
+note_hp_percent = 25
+note_skill_levels = 1,3,6,9,12,15,18,21,24,27
+note_all_spells = true
+
+fire_order = launcher, rock, javelin, boomerang
+
+read_persist_options = true
+
+message_colour ^= mute:Unknown command
+
+explore_stop =
+explore_stop += items,branches,portals,stairs,altars
+explore_stop += greedy_visited_item_stack,greedy_pickup_smart
+
+stop := runrest_stop_message
+ignore := runrest_ignore_message
+stop =
+ignore =
+ignore += .*
+
+runrest_ignore_poison = 3:15
+
+# These keys are useful to answer prompts and aren't critical for manual play.
+bindkey = [Y] CMD_NO_CMD_DEFAULT
+bindkey = [N] CMD_NO_CMD_DEFAULT
+bindkey = [B] CMD_NO_CMD_DEFAULT
+bindkey = [C] CMD_NO_CMD_DEFAULT
+bindkey = [.] CMD_NO_CMD_DEFAULT
+# Down arrow; we use this only for menus.
+bindkey = [\{-253}] CMD_NO_CMD_DEFAULT
+bindkey = [^D] CMD_LUA_CONSOLE
+
+# Autopickup is handled directly by mb.
+autopickup =
+autopickup_exceptions =
+
+# Use the coroutine to break up execution so as to avoid lua throttling and
+# high memory usage.
+: COROUTINE_THROTTLE = true
+
+# How much memory in megabytes mb is allowed to use before trying to garbage
+# collect and subsequently terminating if it's still using more than this
+# limit. Note that you muse use the -lua-max-memory crawl command-line option
+# to actually give mb more memory than the default of 16mb. Setting MAX_MEMORY
+# a few mb less than the value used for -lua-max-memory may let you detect and
+# debug memory leaks without losing data in e.g. c_persist.
+: MAX_MEMORY = 120
+
+#################
+### Debugging ###
+#################
+
+# Enable debug output.
+: DEBUG_MODE = false
+
+# Which debug message channels to output.
+: DEBUG_CHANNELS = { "goals", "plans" }
+
+# Tab just takes a single action (for testing).
+: SINGLE_STEP = false
+
+# Enable to allow death in Wizard mode.
+: WIZMODE_DEATH = false
+
+# mb.lua is the authoritative runtime. See README.md for testing and launch.
+# Separate, dedicated bot control (independent of Tab/autofight).
+# F6 executes our uniquely named Lua function.
+macros += M \{F6} ===mb_toggle_control
+# F7: status without changing automatic play.
+macros += M \{F7} ===mb_show_status
+
+include = mb.lua
