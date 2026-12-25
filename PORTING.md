@@ -1,4 +1,4 @@
-# MILA-MB 0.1.0-alpha.2 — DCSS 0.35 port — experimental
+# MILA-MB 0.1.0-alpha.3 — DCSS 0.35 port — experimental
 
 The current runtime is adapted to 0.35.0, with the Minotaur Hunter / Okawaru
 build as its sole supported target (Okawaru is deliberately fixed). The port replaces four removed
@@ -17,11 +17,14 @@ Known limitations:
 - Boreas, Goji and other new threats have no yet-verified dedicated strategy.
 - Ranged weapon selection, new armour/mutation interactions and Okawaru changes
   require more real-game testing.
-- Wand/quiver selection may not always match the planned evocation; observed
-  once in a live run. Needs an isolated reproduction.
+- Alpha 3 separates native primary launcher attacks and verified evocation
+  menu selection; real equal-letter weapon/wand regression passed.
 - The player can run out of emergency supplies or be overwhelmed, especially
   in deeper branches. Completion of a three-rune game is not proven in 0.35.
 - Desktop workspace switching can suspend interactive play.
-- Inventory cleanup of redundant equipment is planned, not implemented.
+- Conservative duplicate limits and shared inventory capacity are implemented;
+  further late-game inventory and reserve testing is needed.
+- Running-game .cs checkpoints are not paired with external Lua persistence.
+  Save and quit before preserving a matched pair.
 - Only Linux has been tested. Compatibility with other OSes or versions is
   unverified. Tests are not a proof of end-to-end game completion.

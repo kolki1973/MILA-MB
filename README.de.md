@@ -2,7 +2,7 @@
 
 **Mila & Kolki** · Hobbyprojekt · In Entwicklung
 
-**Bot-Version:** 0.1.0-alpha.2 | **Spielversion:** DCSS 0.35.0
+**Bot-Version:** 0.1.0-alpha.3 | **Spielversion:** DCSS 0.35.0
 
 [English](README.md) | [Herkunft](NOTICE.md) | [Mitwirken](CONTRIBUTING.md)
 
@@ -69,7 +69,10 @@ Der Watcher aktualisiert **Mila.cs.bak1** aus einer stabilen **Mila.cs** etwa
 alle fünf Sekunden. Er hält nur die letzte stabile Kopie, keine Historie.
 Keine automatische Wiederherstellung; wichtige Spielstände separat bei
 gespeichertem, beendetem Spiel sichern, bei Bedarf mit passender
-`mb.rc.persist`. Beim Wechsel auf einen anderen Desktop kann das Spiel anhalten.
+`mb.rc.persist`. Bei Desktop-DCSS wird diese Datei beim regulären Beenden
+geschrieben, nicht bei jedem automatischen Spielstands-Checkpoint. Das
+Backupskript kann daher kein zusammengehöriges Paar garantieren. Beim Wechsel
+auf einen anderen Desktop kann das Spiel anhalten.
 
 ## Tests
 

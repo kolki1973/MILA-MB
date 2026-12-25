@@ -2,7 +2,7 @@
 
 **Mila & Kolki** · Hobby project · Work in progress
 
-**Bot version:** 0.1.0-alpha.2 | **Game compatibility:** DCSS 0.35.0
+**Bot version:** 0.1.0-alpha.3 | **Game compatibility:** DCSS 0.35.0
 
 [Deutsch](README.de.md) | [Credits](NOTICE.md) | [Contributing](CONTRIBUTING.md)
 
@@ -67,7 +67,10 @@ Optional backup watcher (run in a separate terminal after the save directory exi
 It updates **Mila.cs.bak1** from a stable **Mila.cs** approximately every five
 seconds; it retains only the latest stable copy, not a backup history.
 It never restores a save automatically. Copy important milestones separately
-while saved and stopped, and retain the corresponding `mb.rc.persist` when needed.
+while saved and stopped, and retain the corresponding `mb.rc.persist`.
+On desktop DCSS, the external Lua persistence is written on normal exit, not
+on every running-game checkpoint. The watcher therefore cannot guarantee a
+matching persistence file for each automatic `.cs` backup.
 The game may pause when the window is hidden by a workspace switch.
 
 ## Validation
@@ -88,10 +91,12 @@ python3 tests/nikola-electric.py
 python3 tests/resupply-mapping.py
 python3 tests/shop-brand.py
 python3 tests/oklob-loop.py
+python3 tests/review-fixes.py
 CRAWL_CONSOLE_BIN=/path/to/console-crawl python3 tests/api-runtime.py
 CRAWL_CONSOLE_BIN=/path/to/console-crawl python3 tests/smoke.py
 CRAWL_CONSOLE_BIN=/path/to/console-crawl python3 tests/reload.py /path/to/printed/smoke-directory
 CRAWL_CONSOLE_BIN=/path/to/console-crawl python3 tests/brand-engine.py
+CRAWL_CONSOLE_BIN=/path/to/console-crawl python3 tests/quiver-engine.py
 ```
 
 The brand engine integration test uses wizard mode **only in an isolated

@@ -73,7 +73,7 @@ function shoot_launcher(p,aim)assert(aim and positions_equal(p,foe:pos()));shots
 function can_evoke()return true end
 function count_charges(sub)return sub=="acid" and 3 or 0 end
 function make_wand_attack()return {items={1}} end
-function evoke_targeted_item(i,p,aim)assert(aim and positions_equal(p,foe:pos()));wands=wands+1 end
+function evoke_targeted_item(i,p,aim)assert(aim and positions_equal(p,foe:pos()));wands=wands+1;return true end
 function say(msg)action=msg end
 local function tick(move) t=t+1;if move then tx=tx+1 end;mb.map_pos=pos(tx,ty) end
 check(mila_fast_pursuer_name("vampire mosquito"),"mosquito recognized")

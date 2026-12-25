@@ -278,9 +278,9 @@ function assess_ranged_position(attack, target_pos, second_pos)
         dsay("Targeting " .. cell_string_from_position(target_pos))
     end
 
-    if secondary_pos
+    if second_pos
             and attack.is_exploding
-            and position_distance(target_pos, secondary_pos) > 2 then
+            and position_distance(target_pos, second_pos) > 2 then
         return
     end
 
@@ -941,7 +941,7 @@ function unarmed_attack_delay(duration_level)
 
     if not have_duration("heroism", duration_level)
             and duration_active("heroism") then
-        skill = skill - min(27 - skill, 5)
+        skill = max(0, skill - 5) -- conservative when Heroism is capped at 27
     elseif have_duration("heroism", duration_level)
             and not duration_active("heroism") then
         skill = skill + min(27 - skill, 5)
@@ -2651,7 +2651,15 @@ function weapon_value(item, cur, ignore_equip, sit, only_linear)
         return min_val, max_val
     end
 
-    local damage_value = weapon_damage_value(item, weapon_min_delay(item))
+    local min_delay=weapon_min_delay(item)
+    local delay=min_delay
+    if item.is_ranged then
+        -- Blend current timing and long-term potential; don't lock a Hunter
+        -- into a shortbow forever merely because a longbow is not trained yet.
+        delay=0.65*weapon_delay(item,const.duration.ignore,true)+0.35*min_delay
+        -- Existing brand valuation remains separate from the base damage.
+    end
+    local damage_value = weapon_damage_value(item, delay)
     min_val = min_val + damage_value
     max_val = max_val + damage_value
 
@@ -3527,6 +3535,13 @@ function weapon_min_delay(weapon)
         max_delay = const.missile_delays[weapon.subtype()]
     end
 
+    if weapon.is_ranged then
+        local min_delay=math.min(7,math.floor(max_delay/2))
+        if contains_string_in(weapon.subtype(),{"crossbow","arbalest","cannon"}) then
+            min_delay=math.max(10,min_delay)
+        end
+        return math.max(3,min_delay,max_delay-14)
+    end
     -- The maxes used in this function are used to cover cases like Dark Maul
     -- and Sniper, which have high base delays that can't reach the usual min
     -- delays.
@@ -3550,7 +3565,7 @@ function weapon_min_delay(weapon)
     return max(7, max_delay - 13.5)
 end
 
-function weapon_delay(weapon, duration_level)
+function weapon_delay(weapon, duration_level, ignore_brand)
     if not durations then
         durations = {}
     end
@@ -3558,7 +3573,7 @@ function weapon_delay(weapon, duration_level)
     local skill = you.skill(weapon.weap_skill)
     if not have_duration("heroism", duration_level)
             and duration_active("heroism") then
-        skill = skill - min(27 - skill, 5)
+        skill = max(0, skill - 5) -- conservative when Heroism is capped at 27
     elseif have_duration("heroism", duration_level)
             and not duration_active("heroism") then
         skill = skill + min(27 - skill, 5)
@@ -3573,17 +3588,30 @@ function weapon_delay(weapon, duration_level)
 
     delay = max(weapon_min_delay(weapon), delay - skill / 2)
 
-    local ego = weapon:ego()
+    local ego = not ignore_brand and weapon:ego()
     if ego == "speed" then
         delay = delay * 2 / 3
     elseif ego == "heavy" then
         delay = delay * 1.5
     end
 
+    if weapon.is_ranged then
+        -- player.cc: adjusted_body_armour_penalty, archery=true.
+        local enc=armour_evp()
+        for armour in equipped_slot_iter("gloves") do
+            if armour.ego()=="archery" then enc=math.floor(enc/3) end
+        end
+        enc=max(0,enc-2*you.mutation("sturdy frame"))
+        local armour_skill=you.skill("Armour")
+        if not have_duration("heroism",duration_level) and duration_active("heroism") then
+            armour_skill=max(0,armour_skill-5)
+        end
+        delay=delay+0.4*enc*enc*(45-armour_skill)/(45*max(1,you.strength()+3))
+    end
     if have_duration("finesse", duration_level) then
         delay = delay / 2
     elseif not weapon.is_ranged
-            and not weapon.class(true) == "missile"
+            and weapon.class(true) ~= "missile"
             and have_duration("berserk", duration_level) then
         delay = delay * 2 / 3
     elseif have_duration("haste", duration_level) then
@@ -5880,6 +5908,30 @@ end
 function mila_prune_future_memory()
     local now=you.turns()
     local deleted=0
+    -- External persist may be from a later save of the same named run.
+    if (c_persist.mila_last_observed_turn or 0)>now then
+        for _,field in ipairs({"mila_resupply_trip","mila_resupply_next_turn",
+                "mila_resupply_shop_retry","mila_preparation_detour",
+                "rejected_gear_names","best_equip"}) do
+            c_persist[field]=nil
+        end
+        deleted=deleted+1
+    end
+    if (c_persist.mila_shop_mapping_failed_turn or 0)>now then
+        c_persist.mila_shop_mapping_failed=nil
+        c_persist.mila_shop_mapping_failed_turn=nil
+        deleted=deleted+1
+    end
+    -- Older backups lack a watermark; bound impossible future cooldowns.
+    if (c_persist.mila_resupply_next_turn or 0)>now+800 then
+        c_persist.mila_resupply_next_turn=nil; deleted=deleted+1
+    end
+    for key,expiry in pairs(c_persist.mila_resupply_shop_retry or {}) do
+        if type(expiry)=="number" and expiry>now+2000 then
+            c_persist.mila_resupply_shop_retry[key]=nil; deleted=deleted+1
+        end
+    end
+    c_persist.mila_last_observed_turn=now
     local function prune(t,field)
         for key,rec in pairs(t or {}) do
             if type(rec)=="table" and type(rec[field])=="number" and rec[field]>now then
@@ -6006,7 +6058,7 @@ end
 
 function initialize()
     -- Project version recorded in the game notes; update for releases.
-    mb.version = "MILA-MB 2026-12-21 | Mila & Kolki"
+    mb.version = "MILA-MB 0.1.0-alpha.3 | Mila & Kolki"
 
     initialize_rc_variables()
 
@@ -6017,8 +6069,8 @@ function initialize()
 
     -- Weapon/ring valuation changed: do not reuse a cached equipment set made
     -- under the older, conservative policy.
-    if c_persist.mila_equip_policy_version ~= 4 then
-        c_persist.mila_equip_policy_version = 4
+    if c_persist.mila_equip_policy_version ~= 5 then
+        c_persist.mila_equip_policy_version = 5
         c_persist.best_equip = nil
         mb.best_equip = nil
     end
@@ -6729,6 +6781,17 @@ end
 
 -- Only carry extra copies when there is a tactical reason. Artefacts and
 -- unidentified equipment are deliberately excluded from duplicate pruning.
+function mila_identical_gear_limit(item)
+    if equip_slot(item)=="ring" then
+        local name=item.name()
+        if name:find("poison resistance",1,true) or name:find("resist corrosion",1,true)
+                or name:find("see invisible",1,true) or name:find("flight",1,true)
+                or name:find("wizardry",1,true) and mila_fire_build() then return 1 end
+        return slot_max_items("ring")
+    end
+    return 1
+end
+
 function redundant_gear_copy(item)
     if item.artefact or not item.fully_identified then return false end
     local cls = item.class(true)
@@ -6742,19 +6805,24 @@ function redundant_gear_copy(item)
             copies = copies + 1
         end
     end
-    -- Two fire-resistance rings can counter the current weapon's rF-.
-    local limit = cls == "jewellery"
-        and item.name():find("ring of protection from fire", 1, true)
-        and 2 or 1
-    return copies >= limit
+    return copies >= mila_identical_gear_limit(item)
 end
 
 -- Minotaur Hunters train Ranged Weapons.  Melee weapons are dead weight while
 -- no selling routine exists; carry a launcher only when it can beat the
 -- equipped launcher (or when we have none).
 function want_ranged_weapon_pickup(item)
-    if item.weap_skill ~= "Ranged Weapons" then
+    if item.weap_skill ~= "Ranged Weapons" or redundant_gear_copy(item) then
         return false
+    end
+    -- Keep one identified electrical-resistance launcher as a tactical reserve.
+    if item.fully_identified and item_property("rElec",item)>0 then
+        local have=false
+        for held in inventory_slot_iter("weapon") do
+            if held.weap_skill=="Ranged Weapons" and held.fully_identified
+                    and item_property("rElec",held)>0 then have=true; break end
+        end
+        if not have then return true end
     end
     local current_value = nil
     for weapon in equipped_slot_iter("weapon") do
@@ -6944,16 +7012,14 @@ function wanted_ground_item(item)
     end
     if cls == "orb" then return goal_status == "Orb" end
     if free_inventory_slots(inventory_page(item)) == 0 then
-        return false
+        -- Already held stackable items can still be collected at capacity.
+        if not item.stacks() then return false end
     end
     if cls == "weapon" then
         return want_ranged_weapon_pickup(item)
     elseif equip_slot(item) then
         if mila_reserve_acquisition_needed(mila_fire_gear_meta(item)) then return true end
-        if c_persist and c_persist.rejected_gear_names
-                and c_persist.rejected_gear_names[item.name()] then
-            return false
-        end
+        -- Reassess known gear; an old drop is not a permanent blacklist.
         return not redundant_gear_copy(item)
             and not equip_is_dominated(item)
     elseif cls == "potion" or cls == "scroll" then
@@ -7001,34 +7067,29 @@ function floor_item_iter()
     return iter.invent_iterator:new(you.floor_items())
 end
 
--- DCSS 0.34 uses four independent 52-slot inventory pages.
--- Gear includes weapons, armour, jewellery, missiles and talismans.
+-- DCSS 0.35: gear has 52 slots; the consumable array shares 75 slots.
+-- The four UI menu pages are not independent inventory capacities.
 function inventory_page(item_or_class)
     local class = type(item_or_class) == "string"
         and item_or_class or item_or_class.class(true)
     if class == "potion" or class == "scroll" then
         return class
-    elseif class == "wand" or class == "misc" then
+    elseif class == "wand" or class == "misc" or class == "bauble" then
         return "evocable"
     end
     return "gear"
 end
 
 function free_inventory_slots(page)
-    local counts = {gear = 0, potion = 0, scroll = 0, evocable = 0}
+    local gear,consumable=0,0
     for item in inventory_iter() do
-        local category = inventory_page(item)
-        counts[category] = counts[category] + 1
+        if inventory_page(item)=="gear" then gear=gear+1
+        else consumable=consumable+1 end
     end
-    if page then
-        return math.max(0, 52 - counts[page])
-    end
-    -- Compatibility for existing callers: zero only if every page is full.
-    local most_free = 0
-    for _, count in pairs(counts) do
-        most_free = math.max(most_free, 52 - count)
-    end
-    return math.max(0, most_free)
+    local gear_free,consumable_free=math.max(0,52-gear),math.max(0,75-consumable)
+    if page=="gear" then return gear_free end
+    if page then return consumable_free end
+    return gear_free+consumable_free
 end
 
 function item_letter(item)
@@ -7135,61 +7196,9 @@ function item_string(item)
         .. (item.equipped and " (equipped)" or "")
 end
 
-function c_choose_identify()
-    local id_item = get_unidentified_item()
-    if id_item then
-        say("IDENTIFYING " .. id_item.name())
-        return item_letter(id_item)
-    end
-end
 
 
-function c_choose_enchant_weapon()
-    -- A deliberate safe-enchant plan must target the weapon it selected,
-    -- rather than MB's generic "best enchantable" fallback.
-    if mb.enchant_active_ranged_target then
-        local weapon = get_item(mb.enchant_active_ranged_target)
-        mb.enchant_active_ranged_target = nil
-        if weapon and weapon.equipped and weapon.is_enchantable then
-            say("ENCHANTING ACTIVE RANGED " .. weapon:name() .. ".")
-            return item_letter(weapon)
-        end
-    end
-    local weapon = get_enchantable_weapon()
-    if weapon then
-        say("ENCHANTING " .. weapon:name() .. ".")
-        return item_letter(weapon)
-    end
-end
 
-function c_choose_enchant_armour()
-    local armour = get_enchantable_armour()
-    if armour then
-        say("ENCHANTING " .. armour:name() .. ".")
-        return item_letter(armour)
-    end
-end
-function get_unidentified_item()
-    local id_item
-    for item in inventory_iter() do
-        if item.class(true) == "potion"
-                and not item.fully_identified
-                -- Prefer identifying potions over scrolls and prefer
-                -- identifying smaller stacks.
-                and (not id_item
-                    or id_item.class(true) ~= "potion"
-                    or item.quantity < id_item.quantity) then
-            id_item = item
-        elseif item.class(true) == "scroll"
-                and not item.fully_identified
-                and (not id_item or id_item.class(true) ~= "potion")
-                and (not id_item or item.quantity < id_item.quantity) then
-            id_item = item
-        end
-    end
-
-    return id_item
-end
 -- Coordinates and LOS
 
 const.origin = { x = 0, y = 0 }
@@ -13739,7 +13748,7 @@ function plan_emergency_blink_escape(sphinx_early)
     if not mb.danger_in_los or not mb.enemy_list
             or #mb.enemy_list == 0 or not can_read()
             or not mila_can_use_consumable(find_item("scroll", "blinking"))
-            or you.teleporting() or you.mesmerised() or you.anchored() or unable_to_move() then
+            or you.mesmerised() or you.anchored() or unable_to_move() then
         return false
     end
     if mb.emergency_blink_attempt_turn == you.turns() then return false end
@@ -13749,7 +13758,9 @@ function plan_emergency_blink_escape(sphinx_early)
     local obs=mb.mila_retreat_observation or {}
     local orc_crisis=where_branch=="Orc" and (obs.orc_casters or 0)>=2
         and obs.count>=4 and mila_retreat_committed()
-    local deadly = ratio <= 0.28 or ratio <= 0.45 and crowded
+    local single_burst=not crowded and (obs.near or 0)>=1
+        and (obs.loss or 0)>=0.18 and ratio<=0.50
+    local deadly = ratio <= 0.28 or ratio <= 0.45 and crowded or single_burst
         or sphinx_early and crowded and (ratio <= 0.85 or orc_crisis and ratio<=0.92)
     local large_threat = false
     for _, enemy in ipairs(mb.enemy_list) do
@@ -13759,6 +13770,9 @@ function plan_emergency_blink_escape(sphinx_early)
             large_threat = true
         end
     end
+    -- A teleport already underway is worth waiting for only when not critical.
+    if you.teleporting() and not (ratio<=0.28 or single_burst
+            or ratio<=0.45 and crowded) then return false end
     if not deadly and not (ratio <= 0.55 and crowded and large_threat) then
         return false
     end
@@ -14598,14 +14612,9 @@ function shoot_launcher(pos, aim_at_target)
         aim_at_target=true -- never fire beyond the checked enemy
     end
     local weapon = get_weapon()
-    local cur_missile = items.fired_item()
-    if not cur_missile or weapon.name() ~= cur_missile.name() then
-        magic("Q*" .. item_letter(weapon))
-        mb.do_dummy_action = false
-        coroutine.yield()
-    end
-
-    return crawl.do_targeted_command("CMD_FIRE", pos.x, pos.y, aim_at_target)
+    if not weapon or not weapon.is_ranged then return false end
+    -- 0.35: primary action is the wielded launcher, not the secondary quiver.
+    return crawl.do_targeted_command("CMD_PRIMARY_ATTACK", pos.x, pos.y, aim_at_target)
 end
 
 function plan_throw()
@@ -14791,19 +14800,32 @@ function plan_poison_spit()
 end
 
 function evoke_targeted_item(item, pos, aim_at_target)
-    local cur_quiver = items.fired_item()
-    local name = item.name()
-    if not cur_quiver or name ~= cur_quiver.name() then
-        magic("Q*" .. item_letter(item))
-        mb.do_dummy_action = false
-        coroutine.yield()
+    if not item or not pos or type(pos.x)~="number" or type(pos.y)~="number"
+            or (pos.x==0 and pos.y==0) or not can_evoke() then return false end
+    local name, cls, slot = item.name(), item.class(true), item.slot
+    if not slot or (cls~="wand" and cls~="misc") then return false end
+    local turn=you.turns()
+    if mb.mila_evoke_action_turn==turn then return false end
+    -- Q* is ambiguous in 0.35: gear and evokables can have the same letter.
+    -- V filters to wands/misc/baubles; verify the exact current inventory
+    -- item and its unique evocable letter before entering that menu.
+    local actual, matches= nil,0
+    for held in inventory_iter() do
+        local c=held.class(true)
+        if held.slot==slot and (c=="wand" or c=="misc" or c=="bauble") then
+            matches=matches+1
+            if c==cls and held.name()==name then actual=held end
+        end
     end
-
+    if matches~=1 or not actual or actual.is_useless
+            or cls=="wand" and (not actual.plus or actual.plus<=0) then
+        say("EVOKE VERIFY: ambiguous, missing or unusable item; no shot: "..name)
+        return false
+    end
+    mb.mila_evoke_action_turn=turn
     say("EVOKING " .. name .. " at " .. cell_string_from_position(pos) .. ".")
-    magic("fr" .. vector_move(pos) .. (aim_at_target and "." or "\r"))
-    -- Currently broken when no monsters are available for autotargeting.
-    -- return crawl.do_targeted_command("CMD_FIRE", pos.x, pos.y,
-    -- aim_at_target)
+    magic("V" .. item_letter(actual) .. "r" .. vector_move(pos) .. (aim_at_target and "." or "\r"))
+    return true
 end
 
 function plan_targeted_evoke()
@@ -14828,7 +14850,7 @@ function plan_targeted_evoke()
         if not mila_wand_target_allowed(get_monster_at(target.pos),wand) then return false end
     end
     mb.targeted_evoke_attempt_turn = you.turns()
-    evoke_targeted_item(target.attack.items[1], target.pos,
+    return evoke_targeted_item(target.attack.items[1], target.pos,
         target.aim_at_target)
 end
 
@@ -14894,7 +14916,7 @@ end
 
 function closest_adjacent_map_position(map_pos)
     if map_is_reachable_at(map_pos) then
-        return pos
+        return map_pos
     end
 
     local best_dist, best_pos
@@ -17663,7 +17685,7 @@ function can_might()
 end
 
 function want_to_might()
-    if not danger
+    if mila_fire_build() or not mb.danger_in_los
             or dangerous_to_attack()
             or you.mighty()
             or you.teleporting()
@@ -17675,7 +17697,7 @@ function want_to_might()
     if result.threat >= high_threat_level() then
         return true
     elseif result.scary_enemy then
-        attack = result.scary_enemy:best_player_attack()
+        local attack = result.scary_enemy:best_player_attack()
         return attack and attack.uses_might
     end
 
@@ -18888,6 +18910,11 @@ function mila_retreat_severity(o)
             or o.count >= 6 or o.near >= 3))
         or (o.zot5 and o.disabled and (o.count >= 3 or o.control > 0))
         or (o.scarce and o.ratio <= 0.6 and o.count >= 5 and pressure)
+    -- Heavy single melee blows can be lethal even without a crowd.
+    if o.count==1 and o.near>=1 then
+        serious=serious or (o.ratio<=0.75 and o.loss>=0.18)
+        critical=critical or (o.ratio<=0.50 and o.loss>=0.18)
+    end
     if (o.fast_near or 0)>0 then
         serious=serious or (o.ratio<=0.55 and (o.scarce or o.poisoned or o.loss>=0.10))
         critical=critical or o.ratio<=0.35
@@ -19142,7 +19169,24 @@ function mila_committed_retreat_step(quiet_ranged)
     local turn=you.turns()
     if state.attempt==turn then return false end
     state.attempt=turn
-    if you.teleporting() or teleport_pending() then return false end
+    local awaiting_teleport=you.teleporting() or teleport_pending()
+    -- A pending teleport must not prevent a safer step or stair ascent.
+    local function safer_during_teleport(pos)
+        if not awaiting_teleport or not mb.danger_in_los then return true end
+        local risk=emergency_retreat_step_risk(pos)
+        if not risk then return false end
+        local here_risk=0
+        local here_nearest,next_nearest=math.huge,math.huge
+        for _,foe in ipairs(mb.enemy_list or {}) do
+            if foe:can_melee_at(const.origin) then here_risk=here_risk+10 end
+            local fp=foe:pos()
+            local hd,nd=supdist(fp),supdist(position_difference(fp,pos))
+            if hd<=2 then here_risk=here_risk+1 end
+            here_nearest=math.min(here_nearest,hd)
+            next_nearest=math.min(next_nearest,nd)
+        end
+        return risk<here_risk or risk==0 and here_risk==0 and next_nearest>here_nearest
+    end
     if not quiet_ranged and not mb.danger_in_los and #(mb.enemy_list or {})==0
             and mb.position_is_safe and not mb.position_is_cloudy
             and not invisible_ambush_active() then
@@ -19163,7 +19207,7 @@ function mila_committed_retreat_step(quiet_ranged)
             or dangerous_to_move() then return false end
     -- Even in temporary cover, an adjacent usable staircase is the
     -- immediate goal, including when its tile borders unexplored squares.
-    if quiet_ranged and not unable_to_use_stairs() and not you.constricted()
+    if quiet_ranged and not awaiting_teleport and not unable_to_use_stairs() and not you.constricted()
             and plan_emergency_adjacent_upstairs() then
         return true
     end
@@ -19181,7 +19225,7 @@ function mila_committed_retreat_step(quiet_ranged)
             if mon:is_enemy() then state.blocker,state.blocker_turn=pos,turn end
             return false
         end
-        if not emergency_retreat_step_ok(pos) then return false end
+        if not emergency_retreat_step_ok(pos) or not safer_during_teleport(pos) then return false end
         -- In temporary cover, do not reveal new terrain just to gain distance.
         -- On a visible threat the ordinary escape route remains available.
         if quiet_ranged then
@@ -19222,13 +19266,14 @@ function mila_committed_retreat_step(quiet_ranged)
         local alt_step,alt_dist=mila_prefer_dry_retreat(alt)
         if proceed(alt,alt_step,alt_dist) then return true end
     end
-    if mb.danger_in_los and mila_butterfly_retreat_swap(stairs,state) then return true end
+    if not awaiting_teleport and mb.danger_in_los and mila_butterfly_retreat_swap(stairs,state) then return true end
     -- If no stair path exists, use a small bounded opportunity to improve
     -- position. If blocked, allow emergency actions/defensive shots instead.
     if mb.danger_in_los and (state.local_steps or 0)<2 then
         local flee=get_flee_move()
         local pos=mila_prefer_dry_retreat(flee)
-        if pos and emergency_retreat_step_ok(pos) and not get_monster_at(pos)
+        if pos and emergency_retreat_step_ok(pos) and safer_during_teleport(pos)
+                and not get_monster_at(pos)
                 and hash_position(position_sum(mb.map_pos,pos))~=state.previous_pos
                 and move_to(pos,false) then
             state.local_steps=(state.local_steps or 0)+1
@@ -19670,10 +19715,12 @@ function plan_mila_pursuit_break()
                 local target=attack and assess_ranged_target(attack,foe:pos())
                 if target and target.pos and target.hit and target.hit>0 then
                     mb.targeted_evoke_attempt_turn=turn
-                    old.attempts=old.attempts+1;old.last_attack_move=old.moves
-                    say("MILA PURSUIT: "..sub.." wand against persistent pursuer")
-                    evoke_targeted_item(attack.items[1],target.pos,true)
-                    return true
+                    if evoke_targeted_item(attack.items[1],target.pos,true) then
+                        old.attempts=old.attempts+1;old.last_attack_move=old.moves
+                        say("MILA PURSUIT: "..sub.." wand against persistent pursuer")
+                        return true
+                    end
+                    break
                 end
             end
         end
@@ -21871,7 +21918,7 @@ function teleport_pending()
     -- the player has actually arrived. Keep the cooldown for its full,
     -- bounded window; otherwise that transient status resets the guard and
     -- several scrolls are consumed in one escape.
-    return (mb.teleport_attempt_until or 0) >= you.turns()
+    return mb.teleport_attempt_until ~= nil and mb.teleport_attempt_until >= you.turns()
 end
 
 function teleport()
@@ -21965,7 +22012,7 @@ function plan_bless_weapon()
 end
 
 function can_receive_okawaru_weapon()
-    return not c_persist.okawaru_weapon_gifted
+    return mb.mila_gift_weapon_attempt_turn ~= you.turns()
         and you.god() == "Okawaru"
         and you.piety_rank() >= 6
         and ability_available("Receive Weapon")
@@ -21973,7 +22020,7 @@ function can_receive_okawaru_weapon()
 end
 
 function can_receive_okawaru_armour()
-    return not c_persist.okawaru_armour_gifted
+    return mb.mila_gift_armour_attempt_turn ~= you.turns()
         and you.god() == "Okawaru"
         and you.piety_rank() >= 6
         and ability_available("Receive Armour")
@@ -22022,12 +22069,9 @@ function plan_receive_okawaru_weapon()
         return false
     end
 
-    if use_ability("Receive Weapon") then
-        c_persist.okawaru_weapon_gifted = true
-        return true
-    end
-
-    return false
+    mb.mila_gift_weapon_attempt_turn = you.turns()
+    -- The engine removes this ability only after an accepted gift.
+    return use_ability("Receive Weapon")
 end
 
 function plan_receive_okawaru_armour()
@@ -22037,12 +22081,9 @@ function plan_receive_okawaru_armour()
         return false
     end
 
-    if use_ability("Receive Armour") then
-        c_persist.okawaru_armour_gifted = true
-        return true
-    end
-
-    return false
+    mb.mila_gift_armour_attempt_turn = you.turns()
+    -- The engine removes this ability only after an accepted gift.
+    return use_ability("Receive Armour")
 end
 
 function plan_invent_gizmo()
@@ -23129,7 +23170,7 @@ function get_enchantable_armour(scroll_unknown)
         return shield
     end
 
-    if not unknown then
+    if not scroll_unknown then
         return
     end
 
@@ -23213,7 +23254,7 @@ function plan_gear_inventory_audit()
     return false
 end
 
--- Gear-only automatic cleanup for the four-page DCSS 0.34 inventory.
+-- Gear-only automatic cleanup for the 52-slot DCSS 0.35 gear inventory.
 -- Never select equipped items, artefacts, unknown equipment or fragile gear.
 -- The drop dialog opens on its gear page; never send a consumable letter.
 local function safe_gear_drop_candidate(item)
@@ -23226,6 +23267,14 @@ local function safe_gear_drop_candidate(item)
         return false
     end
     if mila_fire_reserve_needed(mila_fire_gear_meta(item),item) then return false end
+    if cls=="weapon" and item.weap_skill=="Ranged Weapons" and item_property("rElec",item)>0 then
+        local have=false
+        for held in inventory_slot_iter("weapon") do
+            if held.slot~=item.slot and held.weap_skill=="Ranged Weapons"
+                    and item_property("rElec",held)>0 then have=true; break end
+        end
+        if not have then return false end
+    end
     if item.fully_identified and not mila_hunter_gear_allowed(item) then return true end
     -- Keep the last spare source of poison resistance. Poison gas was
     -- fatal on Depths:1 while the original rPois cloak was no longer worn.
@@ -23247,18 +23296,16 @@ local function safe_gear_drop_candidate(item)
             return false
         end
     end
-    -- Safely dispose of surplus identical ordinary jewellery, retaining
-    -- TWO fire-resistance rings for the fragile sling's rF- weakness.
-    if cls == "jewellery" then
+    -- Preserve useful pairs of rings; drop extra identically known launchers.
+    if cls == "jewellery" or cls=="weapon" and item.fully_identified then
         local copies = 0
         for held in inventory_iter() do
             if held.class(true) == cls and held.name() == item.name() then
                 copies = copies + 1
             end
         end
-        local keep = item.name():find("ring of protection from fire", 1, true)
-            and 2 or 1
-        return copies > keep
+        if copies > mila_identical_gear_limit(item) then return true end
+        if cls=="jewellery" then return false end
     end
     -- Existing equipment valuation protects valuable situational reserves.
     return equip_is_dominated(item)
@@ -23292,8 +23339,6 @@ function plan_drop_items_legacy()
         local free = free_inventory_slots("gear")
         if free > pending.free
                 and gear_name_count(pending.name) < pending.count then
-            c_persist.rejected_gear_names = c_persist.rejected_gear_names or {}
-            c_persist.rejected_gear_names[pending.name] = true
             crawl.take_note("GEAR DROP CONFIRMED: " .. pending.name
                 .. " free=" .. free .. " turn=" .. you.turns())
             mb.gear_drop_pending = nil
@@ -23657,6 +23702,7 @@ function mila_verify_shop_purchase()
         -- Wrong item or wrong price is genuinely unsafe; keep the existing
         -- global automatic-purchase lock. Do not spend any more gold.
         c_persist.mila_shop_mapping_failed = true
+        c_persist.mila_shop_mapping_failed_turn = turn
         mb.shop_action_turn = turn
         say("SHOP VERIFY FAILED: automated shopping locked")
         note("SHOP VERIFY FAILED: expected " .. pending.name
@@ -23939,6 +23985,17 @@ function choose_acquirement(acquire_type)
     end
 
     local index = best_acquirement_index(acq_items)
+    if not index then
+        local best
+        for i,item in ipairs(acq_items) do
+            if mila_hunter_gear_allowed(item) then
+                local lo,hi=equip_value(item)
+                local score=lo*0.75+hi*0.25
+                if not best or score>best then index,best=i,score end
+            end
+        end
+        if index then say("ACQUIREMENT: best permitted reserve, no strict upgrade") end
+    end
     if index then
         if acquire_type ~= const.acquire.gizmo then
             mb.acquirement_pickup = mila_hunter_gear_allowed(acq_items[index])
@@ -23947,8 +24004,17 @@ function choose_acquirement(acquire_type)
         say("ACQUIRING " .. acq_items[index].name())
         return index
     else
-        say("GAVE UP ACQUIRING")
-        return 1
+        -- If no offer fits this build, accept the least-bad gift rather
+        -- than stop in a menu; the pickup filter will not equip it.
+        local fallback, best
+        for i,item in ipairs(acq_items) do
+            local lo,hi=equip_value(item)
+            local score=lo*0.75+hi*0.25
+            if not best or score>best then fallback,best=i,score end
+        end
+        mb.acquirement_pickup=false
+        say("ACQUIREMENT: no permitted offer; leaving gift on floor")
+        return fallback or 0
     end
 end
 
@@ -25621,8 +25687,36 @@ function plan_stuck_move_towards_escape_hatch()
 end
 
 function plan_clear_exclusions()
-    -- Retain the deliberately deferred Oklob until verified gone or we leave.
-    if mila_oklob_active(true) then return false end
+    -- Keep deferred Oklob centers; unrelated exclusions can still be cleared.
+    if mila_oklob_active(true) then
+        local turn=you.turns()
+        if mb.mila_selective_clear_turn==turn then return false end
+        mb.mila_selective_clear_turn=turn
+        local records=mb.mila_oklob.records
+        local excluded=c_persist.exclusions[where] or {}
+        local changed=false
+        for hash in pairs(excluded) do
+            if not (records[hash] and records[hash].deferred) then
+                local pos=position_difference(unhash_position(hash),mb.map_pos)
+                if view.in_known_map_bounds(pos.x,pos.y) then
+                    travel.del_exclude(pos.x,pos.y)
+                    excluded[hash]=nil
+                    changed=true
+                end
+            end
+        end
+        if changed then
+            local queue,map_reset=update_map_cells()
+            update_adjacent_floor(queue)
+            update_distance_maps(queue,map_reset)
+            update_map_mode_search()
+            say("OKLOB LOOP: cleared unrelated exclusions only")
+            mb.restart_cascade=true
+            return true
+        end
+        -- Never clear all while an Oklob is deferred.
+        return false
+    end
     -- No excluded positions: avoid issuing X Ctrl-E and repeatedly retrying
     -- an action that cannot make progress.
     if not c_persist.exclusions[where]
@@ -29356,6 +29450,7 @@ function turn_update()
     mb.have_orb = you.have_orb()
     mb.time_passed = true
     mb.turn_count = turns
+    c_persist.mila_last_observed_turn = turns
 
     reset_cached_turn_data(true)
 
