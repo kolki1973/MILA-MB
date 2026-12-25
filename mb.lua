@@ -12408,6 +12408,9 @@ end
 function mila_floor_route_kind(reason)
     if reason == "floor_frontier" or reason == "unexplored" then return "frontier" end
     if reason == "floor_cleanup" then return "loot" end
+    -- Ordinary travel only; emergency and Orb-escape routes keep their
+    -- original priority and are never put on this cooldown.
+    if reason == "travel_feature" then return "travel" end
 end
 
 function mila_floor_route_state()
@@ -12426,17 +12429,32 @@ end
 
 function mila_floor_route_blocked(pos, reason)
     local key = mila_floor_route_key(pos, reason)
-    return key and mila_floor_route_state().blocked[key] or false
+    if not key then return false end
+    local st = mila_floor_route_state()
+    local blocked = st.blocked[key]
+    if type(blocked) == "number" and you.turns() >= blocked then
+        st.blocked[key] = nil
+        return false
+    end
+    return blocked ~= nil and blocked ~= false
 end
 
 function mila_floor_route_abandon(pos, reason)
     local key = mila_floor_route_key(pos, reason)
     if not key then return end
     local st = mila_floor_route_state()
-    if not st.blocked[key] then
-        st.blocked[key] = true
+    if not mila_floor_route_blocked(pos, reason) then
         st.routes[key] = nil
-        say("FLOOR ROUTE: inaccessible/stalled " .. where .. " " .. key .. "; skipping")
+        if reason == "travel_feature" then
+            -- Do not permanently blacklist a staircase: choose another
+            -- route now and reconsider it after a bounded cooldown.
+            st.blocked[key] = you.turns() + 50
+            mb.want_goal_update = true
+            say("TRAVEL ROUTE: stalled " .. where .. " " .. key .. "; retry after 50 turns")
+        else
+            st.blocked[key] = true
+            say("FLOOR ROUTE: inaccessible/stalled " .. where .. " " .. key .. "; skipping")
+        end
     end
     if mb.move_destination and positions_equal(mb.move_destination,pos)
             and mila_floor_route_kind(mb.move_reason) == mila_floor_route_kind(reason) then
@@ -12454,7 +12472,7 @@ function mila_floor_route_allowed(pos, reason)
     local key = mila_floor_route_key(pos, reason)
     if not key or mb.danger_in_los then return true end
     local st = mila_floor_route_state()
-    if st.blocked[key] then return false end
+    if mila_floor_route_blocked(pos, reason) then return false end
     local route = st.routes[key]
     if not route then
         route = {visits={}}
@@ -12565,7 +12583,8 @@ function update_move_destination()
     end
 
     local clear = false
-    if mb.move_reason == "goal" and mb.want_goal_update then
+    if (mb.move_reason == "goal" or mb.move_reason == "travel_feature")
+            and mb.want_goal_update then
         clear = true
     elseif mb.move_reason == "monster" and have_target() then
         clear = true
@@ -12580,6 +12599,13 @@ function update_move_destination()
     end
 
     if clear then
+        -- A completed travel leg is progress, not a revisit loop. A later
+        -- legitimate trip to this staircase starts with fresh visit counts.
+        if mb.move_reason == "travel_feature"
+                and positions_equal(mb.map_pos, mb.move_destination) then
+            local key = mila_floor_route_key(mb.move_destination, mb.move_reason)
+            if key then mila_floor_route_state().routes[key] = nil end
+        end
         if debug_channel("move") then
             dsay("Clearing move destination "
                 .. cell_string_from_map_position(mb.move_destination))
@@ -20064,6 +20090,24 @@ function plan_move_towards_rune()
     return false
 end
 
+-- Keep this distinct from generic goal targets (runes, altars, etc.).
+function mila_travel_feature_reason()
+    if goal_status == "Escape" or mb.have_orb or mb.danger_in_los then return "goal" end
+    return "travel_feature"
+end
+
+function mila_best_travel_feature_move(feats, reason)
+    if reason ~= "travel_feature" then return best_move_towards_features(feats, true) end
+    local positions = get_feature_map_positions(feats)
+    local candidates = {}
+    for _, pos in ipairs(positions or {}) do
+        if not mila_floor_route_blocked(pos, reason) then
+            candidates[#candidates+1] = pos
+        end
+    end
+    return best_move_towards_positions(candidates, true)
+end
+
 function plan_move_towards_travel_feature()
     -- Complete Vaults autoexplore before following long-range travel goals.
     if where_branch == "Vaults" and mila_floor_requires_exploration()
@@ -20074,11 +20118,15 @@ function plan_move_towards_travel_feature()
         return false
     end
 
+    local reason = mila_travel_feature_reason()
     if goal_travel.safe_hatch and not goal_travel.want_go then
         local map_pos = unhash_position(goal_travel.safe_hatch)
+        if reason == "travel_feature" and mila_floor_route_blocked(map_pos, reason) then
+            return false
+        end
         local result = best_move_towards(map_pos)
         if result then
-            return move_towards_destination(result.move, result.des, "goal")
+            return move_towards_destination(result.move, result.dest, reason)
         end
 
         return false
@@ -20093,9 +20141,9 @@ function plan_move_towards_travel_feature()
         return false
     end
 
-    local result = best_move_towards_features(feats, true)
+    local result = mila_best_travel_feature_move(feats, reason)
     if result then
-        return move_towards_destination(result.move, result.dest, "goal")
+        return move_towards_destination(result.move, result.dest, reason, not result.safe)
     end
 
     local god = goal_god(goal_status)
@@ -20140,7 +20188,8 @@ function plan_move_towards_destination()
         -- Do not switch a peaceful loot/frontier route to relaxed pathfinding
         -- on its next step. It may make an unsafe route oscillate with the
         -- safe one; real combat/escape moves retain the old behavior.
-        local relaxed = reason == "unexplored" and mb.mila_move_relaxed == true
+        local relaxed = (reason == "unexplored" or reason == "travel_feature")
+            and mb.mila_move_relaxed == true
         local result = best_move_towards(dest,mb.map_pos,relaxed)
         if result then
             return move_towards_destination(result.move,dest,reason,relaxed)
@@ -20694,12 +20743,42 @@ end
 -- autoexplore flags from replayed saves are not sufficient evidence.
 -- This runs ahead of move_towards_destination and the G-command travel;
 -- emergency retreat/combat cascades remain higher priority.
+function mila_local_dungeon_exploration_goal()
+    return where_branch == "D" and goal_branch == "D" and goal_depth == where_depth
+        and type(goal_status) == "string" and goal_status:match("^D:%d") ~= nil
+        and goal_status ~= c_persist.supply_target_level and not mb.have_orb
+        and not mb.danger_in_los
+end
+
 function plan_dungeon_frontier_before_descent()
     if where_branch == "Abyss" or where_branch == "Pan" or in_portal()
             or goal_branch ~= where_branch
-            or not goal_depth or goal_depth <= where_depth
+            or not goal_depth or goal_depth < where_depth
+            or (goal_depth == where_depth and not mila_local_dungeon_exploration_goal())
             or goal_status == "Escape" or mb.danger_in_los
             or unable_to_move() or dangerous_to_move() then
+        return false
+    end
+    -- Alpha 3 post-retreat regression: a local Dungeon goal was excluded
+    -- from the frontier plan, while stair finalization could send us back
+    -- to stairs that go_downstairs refused until exploration was complete.
+    -- Ask the actual engine to explore/verify this floor before following
+    -- a stale stair target. Do not mark the floor complete ourselves.
+    if mila_local_dungeon_exploration_goal() then
+        if not mila_floor_requires_exploration() then return false end
+        if not unable_to_travel() and not invisible_ambush_active()
+                and free_inventory_slots() > 0
+                and mb.frontier_autoexplore_turn ~= you.turns() then
+            mb.frontier_autoexplore_turn = you.turns()
+            if mb.move_reason == "goal" or mb.move_reason == "travel_feature" then
+                mb.move_destination = nil
+                mb.move_reason = nil
+            end
+            mila_autonomy_note("local_floor_verify:"..where,
+                "FLOOR FRONTIER: verify current Dungeon goal before stair travel on "..where)
+            magic("o")
+            return true
+        end
         return false
     end
     -- Once DCSS itself confirmed completion in this session, do not reset
@@ -29068,7 +29147,7 @@ function finalize_depth_dir(result, dir)
     -- target level, so there's nothing to do in that direction.
     if count_stairs(result.branch, result.depth, dir,
                 const.explore.reachable)
-            == num_required_stairs(result.branch, depth, dir) then
+            == num_required_stairs(result.branch, result.depth, dir) then
         return false
     end
 
@@ -29243,6 +29322,11 @@ function update_goal_travel()
     if goal_status=="Mila readiness" and goal_branch==where_branch and goal_depth==where_depth then
         goal_travel={want_go=false,want_stash=false}
         disable_autoexplore=false
+        return
+    end
+    if mila_local_dungeon_exploration_goal() and mila_floor_requires_exploration() then
+        goal_travel = {branch=where_branch, depth=where_depth, want_go=false, want_stash=false}
+        disable_autoexplore = false
         return
     end
     goal_travel = travel_destination(goal_branch, goal_depth,

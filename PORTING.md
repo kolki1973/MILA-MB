@@ -28,3 +28,7 @@ Known limitations:
   Save and quit before preserving a matched pair.
 - Only Linux has been tested. Compatibility with other OSes or versions is
   unverified. Tests are not a proof of end-to-end game completion.
+
+## Alpha 4
+
+Post-retreat navigation regression tested twice on an isolated save: D:2 to D:3 at full HP. No full victory tested.

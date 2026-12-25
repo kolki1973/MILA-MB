@@ -2,7 +2,7 @@
 
 **Mila & Kolki** · Hobbyprojekt · In Entwicklung
 
-**Bot-Version:** 0.1.0-alpha.3 | **Spielversion:** DCSS 0.35.0
+**Bot-Version:** 0.1.0-alpha.4 | **Spielversion:** DCSS 0.35.0
 
 [English](README.md) | [Herkunft](NOTICE.md) | [Mitwirken](CONTRIBUTING.md)
 
@@ -99,3 +99,7 @@ Wir betreiben das Projekt als Hobby. Wir möchten ungefähr einmal pro Woche
 Berichte und Verbesserungsvorschläge sichten. Übernahmen erfolgen gezielt
 nach Prüfung und geeigneten Tests. Keine Garantie für Antworten, Termine
 oder Übernahmen. Die Entscheidung über Änderungen liegt bei uns.
+
+## Alpha 4
+
+Navigationsschleife nach Rückzug korrigiert. 36 zusätzliche Assertions: `python3 tests/travel-loop.py`.

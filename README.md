@@ -2,7 +2,7 @@
 
 **Mila & Kolki** · Hobby project · Work in progress
 
-**Bot version:** 0.1.0-alpha.3 | **Game compatibility:** DCSS 0.35.0
+**Bot version:** 0.1.0-alpha.4 | **Game compatibility:** DCSS 0.35.0
 
 [Deutsch](README.de.md) | [Credits](NOTICE.md) | [Contributing](CONTRIBUTING.md)
 
@@ -118,3 +118,7 @@ This is a hobby, not a supported product. We intend to review reports and
 proposals approximately once per week. Improvements are accepted selectively,
 after checking the scope and running appropriate tests. No guarantee of
 response time or acceptance. The maintainers retain the decision on changes.
+
+## Alpha 4
+
+Fix post-retreat navigation loops. Run `python3 tests/travel-loop.py` for 36 additional assertions.

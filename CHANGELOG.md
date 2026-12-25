@@ -50,3 +50,7 @@
 - Private release preparation: bilingual documentation, configurable Linux
   launcher and backup watcher, recommended dedicated game data directory.
 - Upstream redistribution permission is pending; not a public release.
+
+## Alpha 4
+
+Fix post-retreat Dungeon navigation loops; verify local exploration before stair travel. Ordinary stalled stair routes retry after 50 turns; emergency escape remains exempt. 443 assertions and 1000-turn smoke passed.
