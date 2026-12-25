@@ -1,9 +1,16 @@
-# MILA-MB 0.1.0-alpha.1 — DCSS 0.35 port — experimental
+# MILA-MB 0.1.0-alpha.2 — DCSS 0.35 port — experimental
 
 The current runtime is adapted to 0.35.0, with the Minotaur Hunter / Okawaru
 build as its sole supported target (Okawaru is deliberately fixed). The port replaces four removed
 `spells.path` calls with `view.beam_path`, retaining existing checks,
 recognizes Gulch (not automatically entered), and updates Abyss routing.
+
+Alpha 2 adds bounded Oklob retreat handling and safe corrosion-ring
+preparation for the Dungeon. The observed-threat memory is local to the
+current floor/coordinate frame and is rebuilt after reload. The fix was
+validated by a real isolated D:7 save replay reaching D:8 at full HP, as
+well as the existing suite plus 21 new assertions. No full-game win was
+validated.
 
 Known limitations:
 - New monsters and equipment interactions require more dedicated validation.

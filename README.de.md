@@ -2,7 +2,7 @@
 
 **Mila & Kolki** · Hobbyprojekt · In Entwicklung
 
-**Bot-Version:** 0.1.0-alpha.1 | **Spielversion:** DCSS 0.35.0
+**Bot-Version:** 0.1.0-alpha.2 | **Spielversion:** DCSS 0.35.0
 
 [English](README.md) | [Herkunft](NOTICE.md) | [Mitwirken](CONTRIBUTING.md)
 
@@ -18,8 +18,20 @@ noch nicht in unsere Strategie integriert, auch wenn alter qw-Code Teile
 davon enthält. Experimentelles Ziel ist DCSS **0.35.0**. Eine Sieg- oder
 Überlebensgarantie gibt es nicht; Todesfälle gehören zur Erprobung.
 
-Dies ist eine private Veröffentlichungsvorbereitung, solange die Rechte zur
-Weiterverbreitung der Basis ungeklärt sind (siehe NOTICE.md).
+Dies ist ein experimenteller Entwicklungsstand, keine stabile Version.
+Die Rechte zur Weiterverbreitung der Basis sind weiterhin ungeklärt
+(siehe [NOTICE.md](NOTICE.md)).
+
+## Neu in Alpha 2
+
+- Mila erkennt wiederholte schädliche Rückzüge vor einer sichtbaren
+  Oklob-Pflanze im Dungeon.
+- Nach sicherer Erholung mit vollen HP bevorzugt sie einen bekannten
+  Korrosionsschutzring, ohne einen riskanten Ausrüstungswechsel zu erzwingen.
+- Nach drei schädlichen Kontakten mit Sichtverlust stellt sie den Kampf durch
+  eine lokale Sperrzone zurück, statt immer wieder dorthin zurückzukehren.
+- Notfallkampf und Flucht bleiben verfügbar. Keine Tötungs- oder
+  Überlebensgarantie. Details: [CHANGELOG.md](CHANGELOG.md).
 
 ## Lokale Installation und Nutzung (Linux)
 

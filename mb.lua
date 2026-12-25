@@ -8770,10 +8770,80 @@ function level_has_exclusions(branch, depth)
     return c_persist.exclusions[make_level(branch, depth)]
 end
 
+-- MILA-MB 2026-12-22: a fixed acid-spitting threat can restart the same
+-- losing encounter after every recovery. Count only observed hurt/LOS-loss
+-- episodes; never suppress emergency combat or use unseen monster data.
+function mila_oklob_active(deferred_only)
+    local state=mb.mila_oklob
+    if not state or state.level~=where or where_branch~="D" then return false end
+    for _,rec in pairs(state.records) do
+        if not deferred_only or rec.deferred then return true end
+    end
+    return false
+end
+
+function mila_oklob_observe(new_waypoint)
+    if not mila_fire_build() or where_branch~="D" then mb.mila_oklob=nil; return end
+    local turn=you.turns()
+    local state=mb.mila_oklob
+    if new_waypoint or not state or state.level~=where or turn<state.turn then
+        state={level=where,turn=-1,records={}}
+        mb.mila_oklob=state
+    end
+    if state.turn==turn then return end
+    state.turn=turn
+    local hp,maxhp=you.hp()
+    local visible={}
+    for _,foe in ipairs(mb.enemy_list) do
+        if foe:name()=="oklob plant" and foe:is_stationary() and not foe:is_summoned() then
+            local pos=foe:pos()
+            local hash=hash_position(position_sum(mb.map_pos,pos))
+            visible[hash]=true
+            local rec=state.records[hash] or {failed=0}
+            state.records[hash]=rec
+            if not rec.visible then rec.peak=hp; rec.hurt=false end
+            rec.visible=true
+            rec.peak=math.max(rec.peak,hp)
+            rec.hurt=rec.hurt or hp<=maxhp*0.8
+                or rec.peak-hp>=maxhp*0.12 or you.corrosion()>(mb.base_corrosion or 0)
+            if rec.failed>=3 and not rec.deferred and not you.mesmerised() then
+                rec.deferred=true
+                rec.owned_exclusion=not has_exclusion_center_at(pos)
+                if rec.owned_exclusion then exclude_position(pos) end
+                mb.move_destination=nil
+                mb.move_reason=nil
+                say("OKLOB LOOP: defer stationary acid threat after "..rec.failed.." damaging retreats")
+            end
+        end
+    end
+    for hash,rec in pairs(state.records) do
+        if not visible[hash] then
+            local rel=position_difference(unhash_position(hash),mb.map_pos)
+            if supdist(rel)<=mb.los_radius and you.see_cell_no_trans(rel.x,rel.y) then
+                -- Only clear an exclusion created by this rule.
+                if rec.owned_exclusion and c_persist.exclusions[where]
+                        and c_persist.exclusions[where][hash] then
+                    travel.del_exclude(rel.x,rel.y)
+                    c_persist.exclusions[where][hash]=nil
+                end
+                state.records[hash]=nil
+            elseif rec.visible then
+                if rec.hurt and not rec.deferred then
+                    rec.failed=rec.failed+1
+                    say("OKLOB RETREAT: "..rec.failed.."/3 damaging encounters")
+                end
+                rec.visible=false
+            end
+        end
+    end
+end
+
 function update_exclusions(new_waypoint)
     if new_waypoint then
         remove_exclusions()
     end
+
+    mila_oklob_observe(new_waypoint)
 
     -- We're unlikely to be able to run away when mesmerised.
     if you.mesmerised() then
@@ -12396,6 +12466,8 @@ function mila_floor_route_allowed(pos, reason)
 end
 
 function best_move_towards_unexplored_near(map_pos, allow_unsafe)
+    -- Do not let the unsafe frontier fallback undo an Oklob deferral.
+    if mila_oklob_active(true) then allow_unsafe=false end
     if debug_channel("move") then
         dsay("Determining best move towards unexplored squares near "
             .. cell_string_from_map_position(map_pos))
@@ -22437,8 +22509,10 @@ function mila_branch_resist_requirements()
     if where_branch=="Depths" or goal_branch=="Depths" then return {rC=1,rF=1} end
     if where_branch=="Snake" or where_branch=="Swamp" or where_branch=="Spider"
             or goal_branch=="Snake" or goal_branch=="Swamp" or goal_branch=="Spider"
-            or (goal_status=="Mila readiness" and mila_poison_branch_pending()) then return {rPois=1} end
-    return {}
+            or (goal_status=="Mila readiness" and mila_poison_branch_pending()) then
+        return mila_oklob_active() and {rPois=1,rCorr=1} or {rPois=1}
+    end
+    return mila_oklob_active() and {rCorr=1} or {}
 end
 
 -- Will is an optional preference, not a mandatory resistance floor. In
@@ -22664,6 +22738,36 @@ function plan_mila_repulsion_gear()
         end
     end
     return false
+end
+
+-- Prefer a known corrosion ring during safe recovery from an Oklob.
+-- Use the existing bounded resistance valuation, not a forced gear downgrade.
+function plan_mila_oklob_ring()
+    if not mila_oklob_active() or mb.danger_in_los or not mb.position_is_safe
+            or mb.position_is_cloudy or invisible_ambush_active()
+            or you.confused() or you.teleporting() or you.berserk()
+            or you.extra_resistant() or not hp_is_full()
+            or mila_actual_resistance("rCorr")>=1
+            or (mb.mila_oklob_ring_turn and you.turns()<mb.mila_oklob_ring_turn+50) then return false end
+    local worn={}
+    for old in equipped_slot_iter("ring") do table.insert(worn,old) end
+    if #worn<slot_max_items("ring") then table.insert(worn,false) end
+    local best,old_best,best_score
+    for candidate in inventory_slot_iter("ring") do
+        if item_property("rCorr",candidate)>0 then
+            for _,old in ipairs(worn) do
+                local score=mila_resistance_upgrade_score("ring",old or nil,candidate,{rCorr=1})
+                if score and (not best_score or score>best_score) then
+                    best,old_best,best_score=candidate,old or nil,score
+                end
+            end
+        end
+    end
+    if not best then return false end
+    mb.mila_oklob_ring_turn=you.turns()
+    say("OKLOB PREP: "..best.name().." for observed acid threat")
+    magic("P"..item_letter(best)..(old_best and item_letter(old_best) or ""))
+    return true
 end
 
 function plan_mila_branch_resistance()
@@ -25517,6 +25621,8 @@ function plan_stuck_move_towards_escape_hatch()
 end
 
 function plan_clear_exclusions()
+    -- Retain the deliberately deferred Oklob until verified gone or we leave.
+    if mila_oklob_active(true) then return false end
     -- No excluded positions: avoid issuing X Ctrl-E and repeatedly retrying
     -- an action that cannot make progress.
     if not c_persist.exclusions[where]
@@ -26094,6 +26200,7 @@ function set_plan_turn()
         {plans.rest, "rest"},
         {plan_mila_repair_robe, "try_mila_repair_robe"},
         {plan_mila_repulsion_gear, "try_mila_repulsion_gear"},
+        {plan_mila_oklob_ring, "try_mila_oklob_ring"},
         {plan_mila_branch_resistance, "try_mila_branch_resistance"},
         {plan_mila_shoals_electric_preparation, "try_mila_shoals_electric_preparation"},
         {plan_mila_resupply, "try_mila_resupply"},

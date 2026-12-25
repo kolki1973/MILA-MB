@@ -2,7 +2,7 @@
 
 **Mila & Kolki** · Hobby project · Work in progress
 
-**Bot version:** 0.1.0-alpha.1 | **Game compatibility:** DCSS 0.35.0
+**Bot version:** 0.1.0-alpha.2 | **Game compatibility:** DCSS 0.35.0
 
 [Deutsch](README.de.md) | [Credits](NOTICE.md) | [Contributing](CONTRIBUTING.md)
 
@@ -18,8 +18,18 @@ MILA-MB strategy, even if some legacy qw code still handles them.
 The current experimental target is DCSS **0.35.0**. No victory or survival
 guarantee; deaths are an expected part of testing.
 
-This is a private-release candidate pending clarification of upstream
-redistribution rights (see NOTICE.md).
+This is an experimental development snapshot, not a stable release.
+Upstream redistribution rights remain unverified (see [NOTICE.md](NOTICE.md)).
+
+## Latest changes — Alpha 2
+
+- Recognize repeated damaging retreats from a seen Oklob plant in the Dungeon.
+- Prefer an identified corrosion-resistance ring during safe full-HP recovery,
+  without forcing an unsafe equipment downgrade.
+- After three damaging contacts and loss of line of sight, defer the threat
+  using a local exclusion rather than repeatedly re-entering the same fight.
+- Emergency combat and retreat remain available. This is not a guaranteed kill
+  or survival strategy. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Local installation and use (Linux)
 
@@ -77,6 +87,7 @@ python3 tests/dex-armour.py
 python3 tests/nikola-electric.py
 python3 tests/resupply-mapping.py
 python3 tests/shop-brand.py
+python3 tests/oklob-loop.py
 CRAWL_CONSOLE_BIN=/path/to/console-crawl python3 tests/api-runtime.py
 CRAWL_CONSOLE_BIN=/path/to/console-crawl python3 tests/smoke.py
 CRAWL_CONSOLE_BIN=/path/to/console-crawl python3 tests/reload.py /path/to/printed/smoke-directory
