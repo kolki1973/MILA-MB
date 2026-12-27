@@ -13020,8 +13020,7 @@ function plan_blink_frog_pack_escape()
     if where_depth > 1 and feature_is_upstairs(view.feature_at(0, 0))
             and not unable_to_use_stairs() then
         say("FROG ESCAPE: taking upstairs")
-        record_emergency_stair_escape()
-        return go_upstairs(you.status("spiked"))
+        return go_upstairs(you.status("spiked"),true)
     end
     if ratio <= 0.85 and can_teleport() and not you.teleporting() then
         say("FROG ESCAPE: early teleport")
@@ -13342,9 +13341,11 @@ function plan_mila_stair_reentry_hold()
     return mila_stair_reentry_recover(branch,depth)
 end
 
-function record_emergency_stair_escape()
+-- 2026-12-27: count an emergency ascent only after a paired arrival.
+function record_emergency_stair_escape(escape)
+    local where_branch,where_depth=escape.branch,escape.depth
+    local turn=escape.turn
     if where_depth<=1 then return end
-    local turn=you.turns()
     local key=where_branch..":"..where_depth
     c_persist.mila_stair_retries=c_persist.mila_stair_retries or {}
     local records=c_persist.mila_stair_retries
@@ -13367,13 +13368,10 @@ function record_emergency_stair_escape()
     retry.recover=true
     retry.native_retry_until=nil
     retry.native_retry_after=nil
-    local feat=view.feature_at(0,0)
-    local dir,num
-    if feat then dir,num=stone_stairs_type(feat) end
-    local failed=dir==const.dir.up and num and "stone_stairs_down_"..num or nil
+    local failed=escape.landing
     retry.last_feature=failed
     if failed then retry.failed[failed]=(retry.failed[failed] or 0)+1 end
-    local hp,maxhp=you.hp()
+    local hp,maxhp=escape.hp,escape.maxhp
     c_persist.stair_escape_branch=where_branch
     c_persist.stair_escape_depth=where_depth
     c_persist.stair_escape_last_turn=turn
@@ -13398,6 +13396,17 @@ function record_emergency_stair_escape()
         say("STAIR QUARANTINE: escape #"..retry.count.." from "..key
             .."; avoid "..tostring(failed).."; heal then alternate stairs"
             .."; retry cooldown="..retry.cooldown)
+    end
+end
+
+function mila_confirm_emergency_stair_escape(turn)
+    local e=mb.mila_emergency_ascent_pending
+    if not e or turn<=e.turn then return end
+    mb.mila_emergency_ascent_pending=nil
+    if turn-e.turn<=5 and where_branch==e.branch and where_depth==e.depth-1
+            and view.feature_at(0,0)==e.landing then
+        record_emergency_stair_escape(e)
+        say("STAIR ESCAPE: confirmed arrival from "..e.branch..":"..e.depth)
     end
 end
 
@@ -13437,9 +13446,8 @@ function plan_lair_stairhead_guard()
     if lair_pack_emergency() or n >= 4 or n >= 2 and lethal then
         -- Do not immediately descend through this same stair again after
         -- escaping. A second immediate escape quarantines the lower level.
-        record_emergency_stair_escape()
         say("LAIR STAIRHEAD: dangerous pack, climb and hold upstairs")
-        return go_upstairs(you.status("spiked"))
+        return go_upstairs(you.status("spiked"),true)
     end
     return false
 end
@@ -13545,6 +13553,20 @@ function mila_retreat_stair_allowed(feat)
         local landing=get_destination_stairs(where_branch,where_depth,feat)
         if landing and landing.feat and landing.feat>=const.explore.reachable
                 and landing.safe==true and landing.threat==0 then
+            return true
+        end
+    end
+    if where_branch=="D" and dir==const.dir.up and d and d>=1
+            and mb.danger_in_los and view.feature_at(0,0)==feat
+            and hp<=maxhp*0.90
+            and autoexplored_level(b,d)
+            and (intent and intent.level==where and intent.stage>=2
+                or mb.door_crowd_level==where and mb.door_crowd_started
+                or mb.nobody_retreat_level==where and mb.nobody_retreat_until
+                    and you.turns()<mb.nobody_retreat_until)
+            and #(mb.enemy_list or {})>=3 then
+        local landing=get_destination_stairs(where_branch,where_depth,feat)
+        if not landing or landing.safe~=false and (landing.threat or 0)<=0 then
             return true
         end
     end
@@ -14057,8 +14079,7 @@ function plan_general_critical_survival()
             and not unable_to_use_stairs() and not you.teleporting() then
         mb.general_survival_attempt_turn = you.turns()
         say("CRITICAL SURVIVAL: ascend from upstairs")
-        record_emergency_stair_escape()
-        return go_upstairs(you.status("spiked"))
+        return go_upstairs(you.status("spiked"),true)
     end
     -- If a desperate retreat reaches an ordinary downstairs, leaving now
     -- can be safer than walking past it under fire. The destination remains
@@ -14328,8 +14349,7 @@ function plan_invisible_attacker_survival()
                 and not unable_to_use_stairs() then
             mb.invis_survival_attempt_turn = you.turns()
             say("INVISIBLE AMBUSH: immediate upstairs escape")
-            record_emergency_stair_escape()
-            return go_upstairs(you.status("spiked"))
+            return go_upstairs(you.status("spiked"),true)
         end
         local contact=mb.invis_contact
         local fresh_contact=contact and contact.level==where and contact.turn==you.turns()
@@ -15749,8 +15769,7 @@ function plan_shrike_pack_retreat()
     if where_depth > 1 and feature_is_upstairs(view.feature_at(0, 0))
             and not unable_to_use_stairs() then
         say("SHRIKE PACK: escape via upstairs")
-        record_emergency_stair_escape()
-        return go_upstairs(you.status("spiked"))
+        return go_upstairs(you.status("spiked"),true)
     end
     if plan_emergency_adjacent_upstairs() then return true end
     local features = {"stone_stairs_up_i", "stone_stairs_up_ii", "stone_stairs_up_iii"}
@@ -15817,8 +15836,7 @@ function plan_dangerous_door_retreat()
             or you.teleporting() or unable_to_move() then return false end
     if where_depth > 1 and feature_is_upstairs(view.feature_at(0,0))
             and not unable_to_use_stairs() then
-        record_emergency_stair_escape()
-        return go_upstairs(you.status("spiked"))
+        return go_upstairs(you.status("spiked"),true)
     end
     if plan_emergency_adjacent_upstairs() then return true end
     local stairs = mila_retreat_stair_positions({"stone_stairs_up_i",
@@ -16157,8 +16175,7 @@ function plan_break_deadly_engagement(committed_only)
             and feature_is_upstairs(view.feature_at(0, 0))
             and not unable_to_use_stairs() and not you.teleporting() then
         say("STAIR SAFETY: escaping upstairs now")
-        record_emergency_stair_escape()
-        return go_upstairs(you.status("spiked"))
+        return go_upstairs(you.status("spiked"),true)
     end
     -- A known upstairs one square away outranks lengthy retreats. On the
     -- next turn, the existing stair-safety branch climbs immediately.
@@ -16903,8 +16920,7 @@ function plan_doorway_crowd_step()
                 and mb.confused_upstairs_attempt_turn ~= you.turns() then
             mb.confused_upstairs_attempt_turn = you.turns()
             say("CONFUSION: attempt upstairs escape before firing")
-            record_emergency_stair_escape()
-            return go_upstairs(you.status("spiked"))
+            return go_upstairs(you.status("spiked"),true)
         end
         if mb.confused_bow_attempt_turn == you.turns() then
             mila_autonomy_note("confshot", "CONFUSION: shot rejected; trying remaining survival options")
@@ -17004,6 +17020,16 @@ function plan_doorway_crowd_step()
         end
     end
     if not active then return false end
+    if count>=3 and hp_max>0 and hp_now<=hp_max*0.90
+            and feature_is_upstairs(view.feature_at(0,0))
+            and not unable_to_use_stairs() and not you.caught()
+            and not you.constricted() and not you.teleporting() and not teleport_pending()
+            and mila_retreat_stair_allowed(view.feature_at(0,0)) then
+        if go_upstairs(you.status("spiked"),true) then
+            say("CROWD ESCAPE: immediate checked ascent before extra shots")
+            return true
+        end
+    end
     if count < 2 then
         mb.door_crowd_level = nil
         mb.door_crowd_started = nil
@@ -17117,9 +17143,10 @@ function plan_doorway_crowd_step()
             say("CROWD ESCAPE: holding upstairs to fight")
             return false
         end
-        say("CROWD ESCAPE: using upstairs")
-        record_emergency_stair_escape()
-        return go_upstairs()
+        if go_upstairs(you.status("spiked"),true) then
+            say("CROWD ESCAPE: requested upstairs")
+            return true
+        end
     end
     if not unable_to_move() and not you.constricted() and not you.mesmerised() then
         local stair = mila_adjacent_crowd_stair()
@@ -19189,6 +19216,104 @@ function mila_butterfly_retreat_swap(stairs,state)
     return false
 end
 
+-- 2026-12-27: smite ignores intervening monsters. Prefer a genuinely
+-- obscured step along the known escape route (no prediction of hidden foes).
+function mila_prefer_smite_cover(result,step,distance,state)
+    if not result or not result.dest or not step or type(distance)~="number"
+            or distance<=2 or not mb.danger_in_los then return step,distance end
+    local casters,ranged={},{}
+    for _,foe in ipairs(mb.enemy_list or {}) do
+        if foe:name()=="orc priest" then casters[#casters+1]=foe:pos() end
+        if foe:is_ranged(true) then ranged[#ranged+1]=foe:pos() end
+    end
+    if #casters==0 then return step,distance end
+    local function visible_count(list,p)
+        local n=0
+        for _,f in ipairs(list) do if cell_see_cell(f,p) then n=n+1 end end
+        return n
+    end
+    local here=visible_count(casters,const.origin)
+    local exposed=visible_count(casters,step)
+    if here==0 or exposed==0 then return step,distance end
+    local risk=emergency_retreat_step_risk(step)
+    if not risk then return step,distance end
+    local dm=get_distance_map(result.dest)
+    local function dist_at(p)
+        local row=dm and dm.excluded_map and dm.excluded_map[mb.map_pos.x+p.x]
+        return row and row[mb.map_pos.y+p.y]
+    end
+    local origdist=dist_at(step)
+    if type(origdist)~="number" or origdist<0 then return step,distance end
+    local best,best_count,best_dist=step,exposed,origdist
+    for p in adjacent_iter(const.origin) do
+        local cell=position_sum(mb.map_pos,p)
+        local feat=view.feature_at(p.x,p.y)
+        local rd=dist_at(p)
+        local r=emergency_retreat_step_risk(p)
+        if feat and feat~="unseen" and not feat:find("closed_door",1,true)
+                and type(rd)=="number" and rd>=0 and rd<=origdist+1
+                and r and r<=risk and emergency_retreat_step_ok(p)
+                and not get_monster_at(p) and map_is_traversable_at(cell)
+                and not map_has_adjacent_unseen_at(cell)
+                and hash_position(cell)~=state.previous_pos
+                and (in_water_at(step) or not in_water_at(p)) then
+            local num=visible_count(casters,p)
+            local reveals=false
+            for _,f in ipairs(ranged) do
+                if cell_see_cell(f,p) and not cell_see_cell(f,step) then reveals=true;break end
+            end
+            if not reveals and num<here and (num<best_count
+                    or num==best_count and best~=step and rd<best_dist) then
+                best,best_count,best_dist={x=p.x,y=p.y},num,rd
+            end
+        end
+    end
+    if best~=step then return best,best_dist,true end
+    return step,distance
+end
+
+-- If the only visible threat is a priest, a long exposed run without
+-- healing/escape stock can be worse than removing the weak caster.
+-- Emergency stairs, healing and effective cover retain precedence.
+function mila_isolated_priest_defense(step,distance,state)
+    local enemies=mb.enemy_list or {}
+    if #enemies~=1 or enemies[1]:name()~="orc priest"
+            or not using_ranged_weapon() or unable_to_shoot() or dangerous_to_attack()
+            or friendly_butterflies_visible() or invisible_ambush_active()
+            or you.confused() or you.caught() or you.constricted()
+            or you.teleporting() or teleport_pending()
+            or count_item("scroll","teleportation")>0 or count_item("scroll","blinking")>0
+            or count_item("potion","heal wounds")>0
+            or type(distance)=="number" and distance<=4 then return false end
+    local foe=enemies[1]
+    local pos=foe:pos()
+    if step and not cell_see_cell(pos,step) then return false end
+    if not foe:player_can_attack(1) or not player_has_line_of_fire(pos,1) then return false end
+    local attack=get_attack(1)
+    if not attack or attack.type~=const.attack.launcher or attack.is_exploding then return false end
+    local target=assess_ranged_target(attack,pos)
+    if not target or not target.positions or not target.positions[hash_position(pos)]
+            or not target.hit or target.hit<=0 then return false end
+    local turn=you.turns()
+    local hp,maxhp=you.hp()
+    if maxhp<=0 or hp>maxhp*0.75 then return false end
+    local obs=state.priest_defense
+    if not obs then obs={attempts=0,stalled=0,damage=foe:damage_level() or 0};state.priest_defense=obs end
+    if obs.turn==turn or obs.attempts>=6 then return false end
+    local damage=foe:damage_level() or 0
+    if damage>obs.damage then obs.stalled=0 end
+    if obs.stalled>=3 then return false end
+    obs.turn=turn
+    if shoot_launcher(pos,true) then
+        obs.attempts=obs.attempts+1
+        obs.stalled=obs.stalled+1
+        obs.damage=damage
+        say("MILA PRIEST DEFENSE: isolated caster, long exposed escape; bounded shot")
+        return true
+    end
+    return false
+end
+
 function mila_committed_retreat_step(quiet_ranged)
     local state=mb.mila_committed_retreat
     if not mila_retreat_committed() then return false end
@@ -19243,6 +19368,12 @@ function mila_committed_retreat_step(quiet_ranged)
         state.last_move_turn=nil
     end
     local result, step, distance=mila_retreat_stair_route(quiet_ranged)
+    local cover
+    if not quiet_ranged and not awaiting_teleport then
+        step,distance,cover=mila_prefer_smite_cover(result,step,distance,state)
+    end
+    if not quiet_ranged and not awaiting_teleport and not cover
+            and mila_isolated_priest_defense(step,distance,state) then return true end
     state.blocker,state.blocker_turn=nil,nil
     local function proceed(target, pos, dist)
         if not target or not pos then return false end
@@ -19278,7 +19409,10 @@ function mila_committed_retreat_step(quiet_ranged)
             .. " remaining="..tostring(dist))
         return true
     end
-    if proceed(result,step,distance) then return true end
+    if proceed(result,step,distance) then
+        if cover then say("MILA RETREAT: checked step to break priest line of sight") end
+        return true
+    end
     -- The ordinary route may be excluded by an earlier warning. Try the
     -- existing alternate known route, but validate the immediate step.
     local features={"stone_stairs_up_i","stone_stairs_up_ii","stone_stairs_up_iii"}
@@ -24920,7 +25054,13 @@ function go_upstairs(confirm, record_escape)
         record_escape=true
         say("STAIR RESCUE: one emergency return; landing worse than previous floor")
     end
-    if record_escape then record_emergency_stair_escape() end
+    if record_escape then
+        local dir,num=stone_stairs_type(feat)
+        if dir==const.dir.up and num and where_depth>1 then
+            mb.mila_emergency_ascent_pending={branch=where_branch,depth=where_depth,
+                turn=you.turns(),hp=hp,maxhp=maxhp,landing="stone_stairs_down_"..num}
+        end
+    end
     magic("<" .. (confirm and "Y" or ""))
     return true
 end
@@ -29649,6 +29789,7 @@ function turn_update()
         crawl.take_note("PERF LIGHT TURN " .. label .. " t=" .. turns)
     end
     postmap_checkpoint("after_map")
+    mila_confirm_emergency_stair_escape(turns)
     mila_stair_retry_mark_arrival()
     mb.position_is_safe = is_safe_at(const.origin)
     mb.position_is_cloudy = not mb.position_is_safe
