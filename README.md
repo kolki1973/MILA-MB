@@ -1,10 +1,14 @@
 # MILA-MB — Dungeon Crawl Stone Soup 0.35
 
-**Mila & Kolki** · Hobby project · Work in progress
+**Mila & Kolki** · Hobby project · Development paused
 
 **Bot version:** 0.1.0-alpha.4 | **Game compatibility:** DCSS 0.35.0
 
 [Deutsch](README.de.md) | [Credits](NOTICE.md) | [Contributing](CONTRIBUTING.md)
+
+> [!IMPORTANT]
+> **Development paused — December 29, 2026.**
+> Active development of the standalone Lua bot is on hold. Research continues in **MILA-MB-HYBRID**, a separate experimental project combining the speed of rule-based Lua gameplay with local Qwen AI via Python and Ollama. The last published MILA-MB snapshot remains available; this documentation update does not release new source code.
 
 MILA-MB is an autonomous local player for Dungeon Crawl Stone Soup, derived
 from qw. It is developed around ranged combat, equipment selection, resource
@@ -21,7 +25,26 @@ guarantee; deaths are an expected part of testing.
 This is an experimental development snapshot, not a stable release.
 Upstream redistribution rights remain unverified (see [NOTICE.md](NOTICE.md)).
 
-## Latest changes — Alpha 2
+## Local development update — December 29, 2026
+
+The following improvements were implemented and tested locally after the last published code snapshot:
+
+- Detect unseen attackers and prevent repeated resting in unsafe conditions; favour escape and healing.
+- Improve emergency stair retreats using verified reversible routes and avoid dead ends during group combat.
+- Improve defensive use of suitable area attacks and Okawaru abilities when facing multiple enemies.
+- The local development log records 512 Lua regression assertions and an isolated 1,000-turn DCSS 0.35 smoke test passing. A complete winning run has not been validated.
+
+These changes are documented for transparency, but the corresponding derived source and tests are **not included in this update** because upstream redistribution permissions remain unverified. See [NOTICE.md](NOTICE.md) and [CHANGELOG.md](CHANGELOG.md).
+
+## Successor project — MILA-MB-HYBRID
+
+**Fast by rules. Smarter through experience.**
+
+MILA-MB-HYBRID is developed separately from MILA-MB, targeting DCSS 0.35. Lua handles routine gameplay; a Python bridge connects to a local Qwen model served by Ollama for difficult tactical decisions. Structured game observations, advice and outcomes support evaluation and experimental fine-tuning. Model weight training is a separate process, not automatic learning during every game.
+
+The hybrid project is experimental and has its own local project directory and runtime. It is not a new release of this repository, and no public successor repository or trained model is announced yet. Publication will require a separate review of source rights and training data.
+
+## Earlier changes — Alpha 2
 
 - Recognize repeated damaging retreats from a seen Oklob plant in the Dungeon.
 - Prefer an identified corrosion-resistance ring during safe full-HP recovery,
@@ -105,7 +128,7 @@ See [Porting notes](PORTING.md) for limitations.
 
 > **A little heads-up:** Mila loves shoes. If she comes home with a few extra pairs of boots, don’t be surprised. 😉
 
-## Roadmap
+## Previous roadmap (on hold)
 
 The bot version is independent of the DCSS version. Future releases may add
 other gods after separate strategy development and tests. For example, 0.2.0
@@ -114,10 +137,7 @@ commitment or a feature already available.
 
 ## Community
 
-This is a hobby, not a supported product. We intend to review reports and
-proposals approximately once per week. Improvements are accepted selectively,
-after checking the scope and running appropriate tests. No guarantee of
-response time or acceptance. The maintainers retain the decision on changes.
+This is a hobby, not a supported product. Active development is paused; there is no scheduled review or release cycle. No guarantee of response time or acceptance. Existing credits and attribution are preserved.
 
 ## Alpha 4
 
