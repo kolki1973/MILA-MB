@@ -1,10 +1,14 @@
 # MILA-MB — Dungeon Crawl Stone Soup 0.35
 
-**Mila & Kolki** · Hobbyprojekt · In Entwicklung
+**Mila & Kolki** · Hobbyprojekt · Entwicklung pausiert
 
 **Bot-Version:** 0.1.0-alpha.4 | **Spielversion:** DCSS 0.35.0
 
 [English](README.md) | [Herkunft](NOTICE.md) | [Mitwirken](CONTRIBUTING.md)
+
+> [!IMPORTANT]
+> **Development paused — Entwicklung pausiert seit dem 29. Dezember 2026.**
+> Die eigenständige Lua-Version wird vorerst nicht aktiv weiterentwickelt. Die Forschung geht in **MILA-MB-HYBRID** weiter: einem getrennten experimentellen Projekt, das schnelle regelbasierte Lua-Steuerung mit lokaler Qwen-KI über Python und Ollama kombiniert. Der bisher veröffentlichte Stand bleibt erhalten; dieses Dokumentationsupdate veröffentlicht keinen neuen Quellcode.
 
 MILA-MB ist ein autonomer lokaler Spieler für Dungeon Crawl Stone Soup,
 abgeleitet von qw. Schwerpunkte sind Fernkampf, Ausrüstungswahl,
@@ -22,7 +26,26 @@ Dies ist ein experimenteller Entwicklungsstand, keine stabile Version.
 Die Rechte zur Weiterverbreitung der Basis sind weiterhin ungeklärt
 (siehe [NOTICE.md](NOTICE.md)).
 
-## Neu in Alpha 2
+## Lokaler Entwicklungsstand — 29. Dezember 2026
+
+Nach dem zuletzt veröffentlichten Codestand wurden lokal folgende Verbesserungen umgesetzt und getestet:
+
+- Unsichtbare Angreifer erkennen und wiederholtes Ruhen in gefährlichen Situationen verhindern; Flucht und Heilung priorisieren.
+- Treppenflucht über bestätigte umkehrbare Wege verbessern und Sackgassen beim Gruppenkampf vermeiden.
+- Geeignete Flächenangriffe und Okawaru-Fähigkeiten zur Gruppenverteidigung besser einsetzen.
+- Die lokalen Entwicklungsnotizen dokumentieren 512 bestandene Lua-Regressionsprüfungen und einen isolierten 1.000-Züge-Smoke-Test unter DCSS 0.35. Ein vollständiger Sieg ist nicht validiert.
+
+Die Änderungen werden hier dokumentiert, aber der zugehörige abgeleitete Quellcode und die Tests werden **mit diesem Update nicht veröffentlicht**, da die Weiterverbreitungsrechte der Basis weiterhin ungeklärt sind. Siehe [NOTICE.md](NOTICE.md) und [CHANGELOG.md](CHANGELOG.md).
+
+## Nachfolgeprojekt — MILA-MB-HYBRID
+
+**Schnell durch Regeln. Intelligenter durch Erfahrung.**
+
+MILA-MB-HYBRID wird getrennt von MILA-MB für DCSS 0.35 entwickelt. Lua übernimmt das normale Spiel; eine Python-Schnittstelle verbindet den Bot bei schwierigen taktischen Entscheidungen mit einem lokalen Qwen-Modell über Ollama. Strukturierte Spiellagen, Empfehlungen und Ergebnisse dienen der Auswertung und experimentellem Fine-Tuning. Das Training der Modellgewichte erfolgt separat, nicht automatisch mit jedem Spiel.
+
+Der experimentelle Hybrid besitzt ein eigenes lokales Projektverzeichnis und eine eigene Laufzeitumgebung. Er ist keine neue Version dieses Repositories. Ein öffentliches Nachfolge-Repository oder trainiertes Modell wird noch nicht angekündigt. Eine Veröffentlichung setzt eine separate Prüfung von Quellcode- und Trainingsdatenrechten voraus.
+
+## Frühere Änderungen in Alpha 2
 
 - Mila erkennt wiederholte schädliche Rückzüge vor einer sichtbaren
   Oklob-Pflanze im Dungeon.
@@ -86,7 +109,7 @@ Weitere Einschränkungen: [Portierungsnotizen](PORTING.md).
 
 > **Kleiner Hinweis:** Mila liebt Schuhe. Falls sie mit ein paar zusätzlichen Paar Stiefeln nach Hause kommt, wundert euch nicht. 😉
 
-## Roadmap
+## Bisherige Roadmap (pausiert)
 
 Die Bot-Version ist unabhängig von der DCSS-Version. Weitere Götter sind
 für spätere Versionen denkbar, nach eigener Strategieentwicklung und Tests.
@@ -95,10 +118,7 @@ Das ist eine Perspektive, keine Zusage und noch keine vorhandene Funktion.
 
 ## Community
 
-Wir betreiben das Projekt als Hobby. Wir möchten ungefähr einmal pro Woche
-Berichte und Verbesserungsvorschläge sichten. Übernahmen erfolgen gezielt
-nach Prüfung und geeigneten Tests. Keine Garantie für Antworten, Termine
-oder Übernahmen. Die Entscheidung über Änderungen liegt bei uns.
+Wir betreiben das Projekt als Hobby. Die aktive Entwicklung pausiert; es gibt keinen festen Prüf- oder Veröffentlichungsrhythmus. Keine Garantie für Antworten, Termine oder Übernahmen. Die bisherigen Herkunfts- und Mitwirkendenhinweise bleiben erhalten.
 
 ## Alpha 4
 
